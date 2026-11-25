@@ -1,0 +1,125 @@
+package com.mosqueprayertime.ui
+
+import android.app.TimePickerDialog
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mosqueprayertime.scanner.ClockTime
+import com.mosqueprayertime.scanner.Prayer
+import com.mosqueprayertime.scanner.PrayerAlarm
+import com.mosqueprayertime.scanner.PrayerRules
+
+/**
+ * Lets the user confirm what was read before any alarm is set. Readings with weak frame
+ * agreement are flagged so the user checks them against the clock.
+ */
+@Composable
+fun ReviewScreen(
+    initial: List<PrayerAlarm>,
+    /** Per-prayer agreement 0..1 from the scanner, or null when entered manually. */
+    agreement: List<Double>?,
+    highlighted: Int?,
+    onSave: (List<PrayerAlarm>) -> Unit,
+    onRescan: () -> Unit,
+) {
+    val context = LocalContext.current
+    val alarms = remember { mutableStateListOf(*initial.toTypedArray()) }
+    var minutesBefore by remember { mutableIntStateOf(initial.firstOrNull()?.minutesBefore ?: 0) }
+    val violations = PrayerRules.violations(alarms.map { it.time })
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Check the times", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            if (agreement != null) "Compare with the clock. Tap a time to correct it."
+            else "Enter the jamaat times shown on the mosque clock.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (violations > 0) {
+            Text(
+                "Some times look unusual (wrong order or hour). Please double-check.",
+                color = Color(0xFFE65100), style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+
+        alarms.forEachIndexed { i, alarm ->
+            val weak = agreement != null && agreement[i] < 0.8
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = if (weak) Color(0xFFFFF3E0) else MaterialTheme.colorScheme.surfaceVariant,
+                ),
+            ) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(alarm.prayer.arabic, fontSize = 22.sp)
+                        Text(
+                            alarm.prayer.english + (if (highlighted == i) " • now" else "") + (if (weak) " • check this" else ""),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    TextButton(onClick = {
+                        val m = alarm.prayer.toMinuteOfDay(alarm.time)
+                        TimePickerDialog(context, { _, h24, min ->
+                            val h12 = if (h24 % 12 == 0) 12 else h24 % 12
+                            alarms[i] = alarm.copy(time = ClockTime(h12, min))
+                        }, m / 60, m % 60, false).show()
+                    }) {
+                        Text(formatWithAmPm(alarm.prayer, alarm.time), fontSize = 24.sp)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(checked = alarm.enabled, onCheckedChange = { alarms[i] = alarm.copy(enabled = it) })
+                }
+            }
+        }
+
+        Text("Ring before jamaat", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(0, 5, 10, 15, 30).forEach { m ->
+                FilterChip(selected = minutesBefore == m, onClick = { minutesBefore = m }, label = { Text(if (m == 0) "On time" else "$m min") })
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = { onSave(alarms.map { it.copy(minutesBefore = minutesBefore) }) },
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+        ) { Text("Set alarms") }
+        OutlinedButton(onClick = onRescan, modifier = Modifier.fillMaxWidth()) { Text("Scan again") }
+    }
+}
+
+fun formatWithAmPm(prayer: Prayer, time: ClockTime): String {
+    val m = prayer.toMinuteOfDay(time)
+    return "%d:%02d %s".format(time.hour, time.minute, if (m < 12 * 60) "AM" else "PM")
+}
