@@ -55,6 +55,13 @@ data class PrayerLogEntity(
     val updatedAt: Long,
 )
 
+/** Make-up (qaza) prayers the user still owes, adjusted by hand. Added in schema version 3. */
+@Entity(tableName = "qaza")
+data class QazaEntity(
+    @PrimaryKey val prayer: Prayer,
+    val count: Int,
+)
+
 @Entity(tableName = "snooze")
 data class SnoozeEntity(
     @PrimaryKey val prayer: Prayer,
@@ -101,6 +108,9 @@ interface RuleDao {
 
     @Upsert
     suspend fun upsert(rules: List<PrayerRuleEntity>)
+
+    @Query("UPDATE prayer_rule SET tone = :tone WHERE prayer = :prayer AND mosqueId IN (SELECT id FROM mosque WHERE isActive = 1)")
+    suspend fun setTone(prayer: Prayer, tone: String?)
 }
 
 @Dao
@@ -125,6 +135,34 @@ interface PrayerLogDao {
 
     @Query("SELECT * FROM prayer_log WHERE date = :date")
     fun forDate(date: String): Flow<List<PrayerLogEntity>>
+
+    /** ISO dates compare correctly as strings. */
+    @Query("SELECT * FROM prayer_log WHERE date >= :from AND date <= :to")
+    fun between(from: String, to: String): Flow<List<PrayerLogEntity>>
+
+    @Query("SELECT * FROM prayer_log WHERE date >= :from AND date <= :to")
+    suspend fun betweenNow(from: String, to: String): List<PrayerLogEntity>
+
+    @Query("SELECT * FROM prayer_log WHERE date = :date AND prayer = :prayer")
+    suspend fun get(date: String, prayer: Prayer): PrayerLogEntity?
+
+    @Query("DELETE FROM prayer_log WHERE date = :date AND prayer = :prayer")
+    suspend fun delete(date: String, prayer: Prayer)
+
+    @Query("SELECT MIN(date) FROM prayer_log")
+    fun firstDateFlow(): Flow<String?>
+}
+
+@Dao
+interface QazaDao {
+    @Query("SELECT * FROM qaza")
+    fun all(): Flow<List<QazaEntity>>
+
+    @Query("SELECT * FROM qaza WHERE prayer = :prayer")
+    suspend fun get(prayer: Prayer): QazaEntity?
+
+    @Upsert
+    suspend fun put(q: QazaEntity)
 }
 
 @Dao
@@ -151,10 +189,13 @@ interface FireLogDao {
 // ------------------------------------------------------------------ database
 
 @Database(
-    entities = [MosqueEntity::class, PrayerRuleEntity::class, PrayerLogEntity::class, SnoozeEntity::class, AlarmFireLogEntity::class],
-    version = 2,
+    entities = [
+        MosqueEntity::class, PrayerRuleEntity::class, PrayerLogEntity::class, SnoozeEntity::class,
+        AlarmFireLogEntity::class, QazaEntity::class,
+    ],
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun mosques(): MosqueDao
@@ -162,4 +203,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun snoozes(): SnoozeDao
     abstract fun prayerLogs(): PrayerLogDao
     abstract fun fireLog(): FireLogDao
+    abstract fun qaza(): QazaDao
 }

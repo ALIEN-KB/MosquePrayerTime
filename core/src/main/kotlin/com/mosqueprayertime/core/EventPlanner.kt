@@ -29,6 +29,8 @@ data class PrayerRule(
     val mode: RuleMode = RuleMode.FIXED,
     /** FOLLOW_CALCULATED only: minutes after the calculated start. */
     val offsetMinutes: Int = 0,
+    /** Serialized [ToneRef] for this prayer; null = the default tone from settings. */
+    val tone: String? = null,
 ) {
     val fixedTime: LocalTime get() = LocalTime.of(0, 0).plusMinutes(prayer.toMinuteOfDay(time).toLong())
 }
@@ -51,6 +53,14 @@ data class PrayerRing(
         if (snoozed) "snooze:${prayer.name}" else "prayer:${prayer.name}:${jamaat.toLocalDate()}"
 }
 
+/**
+ * Ask "did you pray?" a while after the jamaat. The app only shows it if the prayer has no
+ * log yet (e.g. the user didn't tap "I'm going").
+ */
+data class CheckIn(val prayer: Prayer, val jamaat: LocalDateTime, override val at: LocalDateTime) : PlannedEvent {
+    override val key: String = "checkin:${prayer.name}:${jamaat.toLocalDate()}"
+}
+
 /** An active snooze for a prayer that rang and was postponed. */
 data class Snooze(val prayer: Prayer, val until: LocalDateTime, val jamaat: LocalDateTime)
 
@@ -63,6 +73,7 @@ data class Snooze(val prayer: Prayer, val until: LocalDateTime, val jamaat: Loca
  *  - Jummah rings on Fridays only; when Jummah is enabled, Zuhr is skipped on Fridays.
  *  - minutesBefore shifts the ring time, never the jamaat time.
  *  - A snoozed prayer rings at the snooze time; it does not ring twice for the same jamaat.
+ *  - With [checkInMinutes], a [CheckIn] follows each enabled prayer's jamaat by that many minutes.
  *  - With [Astronomy], FOLLOW rules move with the calculation and fixed times that left their
  *    prayer window are moved to the nearest valid time (see [RuleValidator]).
  */
@@ -74,6 +85,7 @@ object EventPlanner {
         snoozes: List<Snooze> = emptyList(),
         horizonHours: Long = 48,
         astronomy: Astronomy? = null,
+        checkInMinutes: Int = 0,
     ): List<PlannedEvent> {
         val end = now.plusHours(horizonHours)
         val jummahEnabled = rules.any { it.prayer == Prayer.JUMMAH && it.enabled }
@@ -87,6 +99,10 @@ object EventPlanner {
             for (rule in rules) {
                 if (!rule.enabled || !ringsOn(rule.prayer, date, jummahEnabled)) continue
                 val jamaat = jamaatAt(rule, date, astronomy)
+                if (checkInMinutes > 0) {
+                    val checkAt = jamaat.plusMinutes(checkInMinutes.toLong())
+                    if (checkAt.isAfter(now) && !checkAt.isAfter(end)) events += CheckIn(rule.prayer, jamaat, checkAt)
+                }
                 val ringAt = jamaat.minusMinutes(rule.minutesBefore.toLong())
                 if (!ringAt.isAfter(now) || ringAt.isAfter(end)) continue
                 // Already handled by a snooze for this same jamaat.

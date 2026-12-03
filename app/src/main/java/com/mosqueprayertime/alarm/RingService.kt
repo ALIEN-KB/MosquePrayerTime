@@ -10,8 +10,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.MediaPlayer
-import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -27,6 +25,7 @@ import com.mosqueprayertime.R
 import com.mosqueprayertime.container
 import com.mosqueprayertime.core.LogSource
 import com.mosqueprayertime.core.PrayerStatus
+import com.mosqueprayertime.core.ToneRef
 import com.mosqueprayertime.data.AlarmSettings
 import com.mosqueprayertime.data.toLocalDateTime
 import com.mosqueprayertime.scanner.Prayer
@@ -85,6 +84,7 @@ class RingService : Service() {
     private var vibrator: Vibrator? = null
     private var current: Request? = null
     private var settings = AlarmSettings()
+    private var tone: ToneRef = ToneRef.Default
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -118,6 +118,11 @@ class RingService : Service() {
         )
         // Settings are tiny and local; reading them synchronously keeps startForeground prompt.
         settings = runCatching { runBlocking { container.settings.current() } }.getOrDefault(AlarmSettings())
+        // The prayer's own tone, else the default tone from settings.
+        tone = runCatching {
+            val own = r.prayer?.let { p -> runBlocking { container.prayers.activeRules() }.firstOrNull { it.prayer == p }?.tone }
+            ToneRef.parse(own ?: settings.defaultTone)
+        }.getOrDefault(ToneRef.Default)
 
         stopSound() // a new alarm replaces one that is still ringing
         // Publish the state before the notification: its full-screen intent opens AlarmActivity,
@@ -152,22 +157,11 @@ class RingService : Service() {
     // ------------------------------------------------------------------ sound & vibration
 
     private fun startSound() {
-        val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        // Phase 3 adds tone selection; until then the phone's alarm sound, with fallbacks so an
-        // alarm is never silent.
-        val candidates: List<Uri?> = listOf(
-            RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM),
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-        )
-        for (uri in candidates.filterNotNull()) {
+        // The chosen tone first, then the phone's sounds, so an alarm is never silent.
+        for (uri in Tones.candidates(this, tone)) {
             val mp = MediaPlayer()
             try {
-                mp.setAudioAttributes(attrs)
+                mp.setAudioAttributes(Tones.alarmAttributes)
                 mp.setDataSource(this, uri)
                 mp.isLooping = true
                 mp.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK)
@@ -257,6 +251,7 @@ object AlarmNotifications {
     const val RINGING_CHANNEL = "alarm_ringing"
     const val WARNING_CHANNEL = "reliability"
     const val TIMES_CHANNEL = "time_changes"
+    const val CHECK_IN_CHANNEL = "check_in"
 
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -276,6 +271,13 @@ object AlarmNotifications {
             nm.createNotificationChannel(
                 NotificationChannel(WARNING_CHANNEL, "Alarm problems", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = "Warns when your phone delayed or blocked an alarm"
+                },
+            )
+        }
+        if (nm.getNotificationChannel(CHECK_IN_CHANNEL) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHECK_IN_CHANNEL, "Did you pray?", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Asks after jamaat whether you prayed, to keep your prayer record"
                 },
             )
         }

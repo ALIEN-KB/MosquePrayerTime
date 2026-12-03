@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** Phase 1 users must keep their mosque and times when the app updates to schema 2. */
+/** Phase 1 users must keep their mosque and times when the app updates to the current schema. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class MigrationTest {
@@ -31,7 +31,7 @@ class MigrationTest {
             execSQL("INSERT INTO prayer_rule (mosqueId, prayer, mode, hour, minute, offsetMinutes, enabled, minutesBefore, tone) VALUES (1, 'MAGHRIB', 'FIXED', 5, 42, NULL, 1, 10, NULL)")
             close()
         }
-        helper.runMigrationsAndValidate(dbName, 2, true).close()
+        helper.runMigrationsAndValidate(dbName, 3, true).close()
 
         val db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java, dbName).build()
         val mosque = db.mosques().active()!!
@@ -42,6 +42,8 @@ class MigrationTest {
         assertEquals(Prayer.MAGHRIB, rules[0].prayer)
         assertEquals(RuleMode.FIXED, rules[0].mode)
         assertEquals(10, rules[0].minutesBefore)
+        PrayerRepository(db).adjustQaza(Prayer.FAJR, 2) // table added in version 3
+        assertEquals(2, db.qaza().get(Prayer.FAJR)?.count)
         db.close()
     }
 }

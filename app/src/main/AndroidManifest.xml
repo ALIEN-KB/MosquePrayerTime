@@ -51,6 +51,10 @@
             android:theme="@style/Theme.MosquePrayerTime" />
 
         <receiver
+            android:name=".alarm.CheckInReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".alarm.EventReceiver"
             android:exported="false" />
 

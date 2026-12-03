@@ -8,12 +8,20 @@ import android.net.Uri
 import android.os.Build
 import com.mosqueprayertime.MainActivity
 import com.mosqueprayertime.container
+import com.mosqueprayertime.core.Astronomy
+import com.mosqueprayertime.core.CheckIn
 import com.mosqueprayertime.core.EventPlanner
+import com.mosqueprayertime.core.LogSource
+import com.mosqueprayertime.core.MissedFinalizer
+import com.mosqueprayertime.core.PrayerRule
+import com.mosqueprayertime.core.PrayerStatus
 import com.mosqueprayertime.core.PlannedEvent
 import com.mosqueprayertime.core.PrayerRing
 import com.mosqueprayertime.core.RuleValidator
 import com.mosqueprayertime.data.AlarmFireLogEntity
+import com.mosqueprayertime.data.toLocalDateTime
 import com.mosqueprayertime.data.toMillis
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDateTime
@@ -30,6 +38,7 @@ object AlarmCoordinator {
     const val EXTRA_SCHEDULED = "scheduled"
     const val EXTRA_SNOOZED = "snoozed"
     const val EXTRA_TEST = "test"
+    const val EXTRA_CHECK_IN = "check_in"
 
     private val mutex = Mutex()
     private const val KEEP_LOG_DAYS = 30L
@@ -45,7 +54,9 @@ object AlarmCoordinator {
         c.prayers.clearExpiredSnoozes()
         val rules = c.prayers.activeRules()
         val astronomy = c.prayers.calculator(c.settings)
-        val events = EventPlanner.plan(now, rules, c.prayers.snoozes(), astronomy = astronomy)
+        markOverdueAsMissed(context, now, rules, astronomy)
+        val checkIn = c.settings.checkInFlow.first()
+        val events = EventPlanner.plan(now, rules, c.prayers.snoozes(), astronomy = astronomy, checkInMinutes = checkIn)
 
         val fireLog = c.db.fireLog()
         fireLog.pendingFuture(nowMs).forEach { cancel(context, it.eventKey) }
@@ -56,6 +67,17 @@ object AlarmCoordinator {
 
         val drift = if (astronomy == null) emptyList() else RuleValidator.drift(rules, now.toLocalDate(), astronomy)
         TimeChangeNotifier.update(context, drift)
+    }
+
+    /** Prayers whose next prayer's jamaat has passed with nothing logged become MISSED. */
+    private suspend fun markOverdueAsMissed(context: Context, now: LocalDateTime, rules: List<PrayerRule>, astronomy: Astronomy?) {
+        if (rules.isEmpty()) return
+        val c = context.container
+        val since = c.settings.trackingSince().toLocalDateTime()
+        val logged = c.prayers.loggedBetween(now.toLocalDate().minusDays(8), now.toLocalDate())
+        for ((date, prayer) in MissedFinalizer.overdue(now, rules, logged, since, astronomy)) {
+            c.prayers.logPrayer(date, prayer, PrayerStatus.MISSED, LogSource.AUTO_MISSED)
+        }
     }
 
     /** Real alarm through the normal path, 60 s from now, to prove the phone lets alarms ring. */
@@ -74,12 +96,26 @@ object AlarmCoordinator {
     private fun register(context: Context, event: PlannedEvent) {
         val intent = baseIntent(context, event.key).putExtra(EXTRA_SCHEDULED, event.at.toMillis())
         when (event) {
-            is PrayerRing -> intent
-                .putExtra(EXTRA_PRAYER, event.prayer.name)
-                .putExtra(EXTRA_JAMAAT, event.jamaat.toMillis())
-                .putExtra(EXTRA_SNOOZED, event.snoozed)
+            is PrayerRing -> {
+                intent.putExtra(EXTRA_PRAYER, event.prayer.name)
+                    .putExtra(EXTRA_JAMAAT, event.jamaat.toMillis())
+                    .putExtra(EXTRA_SNOOZED, event.snoozed)
+                setAlarm(context, event.at.toMillis(), pending(context, intent))
+            }
+            is CheckIn -> {
+                intent.putExtra(EXTRA_PRAYER, event.prayer.name)
+                    .putExtra(EXTRA_JAMAAT, event.jamaat.toMillis())
+                    .putExtra(EXTRA_CHECK_IN, true)
+                // A reminder, not an alarm: exact, but without the alarm-clock icon.
+                setReminder(context, event.at.toMillis(), pending(context, intent))
+            }
         }
-        setAlarm(context, event.at.toMillis(), pending(context, intent))
+    }
+
+    private fun setReminder(context: Context, atMillis: Long, operation: PendingIntent) {
+        val am = context.getSystemService(AlarmManager::class.java)
+        if (canScheduleExact(context)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, operation)
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, operation)
     }
 
     private fun setAlarm(context: Context, atMillis: Long, operation: PendingIntent) {

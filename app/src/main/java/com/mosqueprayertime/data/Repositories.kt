@@ -10,10 +10,12 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.mosqueprayertime.core.AsrMadhab
 import com.mosqueprayertime.core.CalcMethod
+import com.mosqueprayertime.core.LogEntry
 import com.mosqueprayertime.core.LogSource
 import com.mosqueprayertime.core.PrayerCalculator
 import com.mosqueprayertime.core.PrayerRule
@@ -37,7 +39,12 @@ data class AlarmSettings(
     val snoozeMinutes: Int = 10,
     val gradualVolume: Boolean = true,
     val vibrate: Boolean = true,
+    /** Serialized ToneRef used by prayers without their own tone; null = phone's alarm sound. */
+    val defaultTone: String? = null,
 )
+
+/** Which translation the verse of the day shows under the Arabic. */
+enum class VerseLanguage(val label: String) { BOTH("Urdu and English"), URDU("Urdu"), ENGLISH("English"), ARABIC_ONLY("Arabic only") }
 
 /** How prayer start times are calculated. Defaults match mosques in Pakistan and India. */
 data class CalcSettings(
@@ -55,16 +62,43 @@ class SettingsRepository(context: Context) {
         val calcMethod = stringPreferencesKey("calc_method")
         val asrMadhab = stringPreferencesKey("asr_madhab")
         val driftNotified = stringPreferencesKey("drift_notified")
+        val defaultTone = stringPreferencesKey("default_tone")
+        val checkIn = intPreferencesKey("check_in_minutes")
+        val verseLanguage = stringPreferencesKey("verse_language")
+        val trackingSince = longPreferencesKey("tracking_since")
     }
 
     val flow: Flow<AlarmSettings> = store.data.map { p ->
-        AlarmSettings(p[K.snooze] ?: 10, p[K.gradual] ?: true, p[K.vibrate] ?: true)
+        AlarmSettings(p[K.snooze] ?: 10, p[K.gradual] ?: true, p[K.vibrate] ?: true, p[K.defaultTone])
     }
 
     suspend fun current(): AlarmSettings = flow.first()
 
     suspend fun save(s: AlarmSettings) {
-        store.edit { it[K.snooze] = s.snoozeMinutes; it[K.gradual] = s.gradualVolume; it[K.vibrate] = s.vibrate }
+        store.edit {
+            it[K.snooze] = s.snoozeMinutes; it[K.gradual] = s.gradualVolume; it[K.vibrate] = s.vibrate
+            if (s.defaultTone == null) it.remove(K.defaultTone) else it[K.defaultTone] = s.defaultTone
+        }
+    }
+
+    /** Minutes after jamaat to ask "did you pray?"; 0 = off. */
+    val checkInFlow: Flow<Int> = store.data.map { it[K.checkIn] ?: 30 }
+    suspend fun setCheckIn(minutes: Int) { store.edit { it[K.checkIn] = minutes } }
+
+    val verseLanguageFlow: Flow<VerseLanguage> = store.data.map { p ->
+        p[K.verseLanguage]?.let { v -> VerseLanguage.entries.firstOrNull { it.name == v } } ?: VerseLanguage.BOTH
+    }
+    suspend fun setVerseLanguage(v: VerseLanguage) { store.edit { it[K.verseLanguage] = v.name } }
+
+    /** Moves the tracking start (used by tests, and if a future "reset record" option needs it). */
+    suspend fun setTrackingSince(millis: Long) { store.edit { it[K.trackingSince] = millis } }
+
+    /** When prayer tracking started (first launch of a version with tracking); nothing before is auto-missed. */
+    suspend fun trackingSince(): Long {
+        store.data.first()[K.trackingSince]?.let { return it }
+        val now = System.currentTimeMillis()
+        store.edit { if (it[K.trackingSince] == null) it[K.trackingSince] = now }
+        return store.data.first()[K.trackingSince] ?: now
     }
 
     val calcFlow: Flow<CalcSettings> = store.data.map { p ->
@@ -145,7 +179,7 @@ class PrayerRepository(private val db: AppDatabase) {
         db.rules().upsert(rules.map {
             PrayerRuleEntity(
                 mosqueId = mosqueId, prayer = it.prayer, mode = it.mode.name, hour = it.time.hour, minute = it.time.minute,
-                offsetMinutes = it.offsetMinutes, enabled = it.enabled, minutesBefore = it.minutesBefore,
+                offsetMinutes = it.offsetMinutes, enabled = it.enabled, minutesBefore = it.minutesBefore, tone = it.tone,
             )
         })
     }
@@ -166,10 +200,35 @@ class PrayerRepository(private val db: AppDatabase) {
 
     fun logsFor(date: LocalDate): Flow<List<PrayerLogEntity>> = db.prayerLogs().forDate(date.toString())
 
+    fun logsBetween(from: LocalDate, to: LocalDate): Flow<List<LogEntry>> =
+        db.prayerLogs().between(from.toString(), to.toString()).map { rows ->
+            rows.map { LogEntry(LocalDate.parse(it.date), it.prayer, it.status) }
+        }
+
+    suspend fun loggedBetween(from: LocalDate, to: LocalDate): Set<Pair<LocalDate, Prayer>> =
+        db.prayerLogs().betweenNow(from.toString(), to.toString()).map { LocalDate.parse(it.date) to it.prayer }.toSet()
+
+    suspend fun logOf(date: LocalDate, prayer: Prayer): PrayerLogEntity? = db.prayerLogs().get(date.toString(), prayer)
+
+    suspend fun clearLog(date: LocalDate, prayer: Prayer) = db.prayerLogs().delete(date.toString(), prayer)
+
+    /** Date of the first logged prayer, for "all time" stats. */
+    val firstLogDateFlow: Flow<LocalDate?> = db.prayerLogs().firstDateFlow().map { it?.let(LocalDate::parse) }
+
+    val qazaFlow: Flow<Map<Prayer, Int>> = db.qaza().all().map { rows -> rows.associate { it.prayer to it.count } }
+
+    suspend fun adjustQaza(prayer: Prayer, delta: Int) {
+        val current = db.qaza().get(prayer)?.count ?: 0
+        db.qaza().put(QazaEntity(prayer, (current + delta).coerceAtLeast(0)))
+    }
+
+    suspend fun setTone(prayer: Prayer, tone: String?) = db.rules().setTone(prayer, tone)
+
     private fun PrayerRuleEntity.toRule() = PrayerRule(
         prayer, ClockTime(hour, minute), enabled, minutesBefore,
         mode = RuleMode.entries.firstOrNull { it.name == mode } ?: RuleMode.FIXED,
         offsetMinutes = offsetMinutes ?: 0,
+        tone = tone,
     )
 
     /**

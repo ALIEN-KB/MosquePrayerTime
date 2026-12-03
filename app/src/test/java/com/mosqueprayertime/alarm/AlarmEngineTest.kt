@@ -54,14 +54,17 @@ class AlarmEngineTest {
     @Test fun registersExactlyThePlanAndReplansWithoutDuplicates() = runBlocking<Unit> {
         app.container.prayers.saveRules(rules)
         AlarmCoordinator.rescheduleAll(app)
-        val expected = EventPlanner.plan(LocalDateTime.now(), rules).size
+        // Default settings ask "did you pray?" 30 minutes after each jamaat.
+        val expected = EventPlanner.plan(LocalDateTime.now(), rules, checkInMinutes = 30).size
         // A minute boundary may pass between planning here and in the coordinator.
-        assertTrue(scheduled().size in expected - 1..expected, "scheduled ${scheduled().size}, planned $expected")
-        assertTrue(scheduled().all { it.alarmClockInfo != null }, "prayer alarms must use setAlarmClock")
+        assertTrue(scheduled().size in expected - 2..expected, "scheduled ${scheduled().size}, planned $expected")
+        val (checkIns, rings) = scheduled().partition { shadowOf(it.operation).savedIntent.getBooleanExtra(AlarmCoordinator.EXTRA_CHECK_IN, false) }
+        assertTrue(rings.all { it.alarmClockInfo != null }, "prayer alarms must use setAlarmClock")
+        assertTrue(checkIns.isNotEmpty() && checkIns.all { it.alarmClockInfo == null }, "check-ins are not alarm clocks")
 
         AlarmCoordinator.rescheduleAll(app)
         AlarmCoordinator.rescheduleAll(app)
-        assertTrue(scheduled().size in expected - 1..expected, "re-planning must not duplicate alarms")
+        assertTrue(scheduled().size in expected - 2..expected, "re-planning must not duplicate alarms")
 
         app.container.prayers.saveRules(rules.map { it.copy(enabled = false) })
         AlarmCoordinator.rescheduleAll(app)
@@ -71,7 +74,7 @@ class AlarmEngineTest {
     @Test fun firedAlarmStartsRingingAndIsLogged() = runBlocking<Unit> {
         app.container.prayers.saveRules(rules)
         AlarmCoordinator.rescheduleAll(app)
-        val next = scheduled().minBy { it.triggerAtTime }
+        val next = scheduled().filter { it.alarmClockInfo != null }.minBy { it.triggerAtTime }
         val intent = shadowOf(next.operation).savedIntent
         val key = intent.getStringExtra(AlarmCoordinator.EXTRA_KEY)!!
 

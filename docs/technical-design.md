@@ -11,6 +11,17 @@
 > notification, Review-screen follow toggles and validity warnings, and Room schema v2
 > (`mosque.placeName`, auto-migration tested). The calculation uses the mosque's time zone and
 > assumes the phone is in the same zone.
+>
+> Phase 3 (tracking and content) is implemented: check-in reminders (exact, not alarm-clock),
+> `MissedFinalizer` inside every re-plan (only from when tracking started, only enabled prayers),
+> `StatsCalculator` + Stats tab (ring, per-prayer bars, 5-week heatmap, streaks, insights,
+> correcting the last 3 days, qaza counter; schema v3), tones (`ToneRef`: 4 original synthesized
+> built-in tones from `tools/make_tones.py`, phone sounds, user files copied into app storage,
+> preview, fallback to the phone's alarm), verse of the day, and the Home redesign with
+> Home / Stats / Settings tabs. Differences from §4.5: instead of a full `quran.db`, only the
+> curated verses are bundled (`assets/verses.json`, ~100 KB, built verbatim by
+> `tools/build_verses.py` from `tools/curated_verses.txt`), and fonts are the phone's own
+> Arabic/Urdu fonts for now.
 
 This document explains **how** each feature in [feature-implementation.md](feature-implementation.md)
 will be built: the architecture, data model, Android APIs, algorithms, and build order.

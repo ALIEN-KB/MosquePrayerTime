@@ -46,8 +46,10 @@ app/                  Android app (Kotlin, Jetpack Compose, CameraX, Room, DataS
                       (foreground ringing), AlarmActivity (full-screen alarm)
   reliability/        Permission checks, phone-brand battery guides, fire-log analysis
   location/           One-off location fix through LocationManager (no Play services)
-  scan/, ui/          Camera scanner and Compose screens
+  content/            Verse of the day (assets/verses.json)
+  scan/, ui/          Camera scanner and Compose screens (Home / Stats / Settings tabs)
 docs/                 Stitch UI prompts, feature list, technical design
+tools/                build_verses.py (verse data from published sources), make_tones.py (built-in tones)
 ```
 
 ## Build & test
@@ -122,3 +124,20 @@ To improve accuracy further, add more photos or short videos to
   leaves its window, Home shows "Your mosque has probably changed its times" with a Rescan
   button and one notification is sent. A time that is already impossible is moved to the
   nearest valid time so the alarm never points to a jamaat that can't happen.
+
+## Prayer record, tones and verse of the day
+
+- **Record:** "I'm going" on an alarm records the prayer as prayed. If nothing is recorded,
+  a "Did you pray?" notification (Yes / Prayed late / No) comes 30 minutes after jamaat
+  (15 / 30 / 60 min or off in Settings). A prayer still unmarked when the next jamaat passes
+  counts as missed. Only prayers with their alarm on are tracked automatically, and only from
+  when tracking started. Any of the last three days can be corrected on the Stats tab.
+- **Stats tab:** prayed / late / missed ring, per-prayer rates, streaks, a 5-week heatmap,
+  tips for the most-missed prayer, and a qaza (make-up prayer) counter.
+- **Tones:** one tone for all prayers and optionally one per prayer: four built-in tones
+  (original, synthesized by `tools/make_tones.py`), the phone's alarm and ringtone sounds, or any
+  audio file (e.g. an Adhan recording), which is copied into the app. If a tone can't play,
+  the phone's alarm sound plays instead.
+- **Verse of the day:** 104 hand-picked verses that read well on their own, in Arabic with Urdu,
+  English or both. The text is copied verbatim from published sources by
+  `tools/build_verses.py` (see `CREDITS.md`); nothing is typed or generated.
