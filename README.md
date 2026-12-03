@@ -7,7 +7,7 @@ and sets an alarm for each prayer.
 
 General OCR (Tesseract, ML Kit, Arabic/Urdu OCR) is the wrong tool for these clocks:
 the digits are 7-segment LEDs that flicker and bloom on camera, and the Arabic prayer names
-never change. Instead, `scanner-core` does this:
+never change. Instead, `core` does this:
 
 1. **Find LED rows by colour.** Red/orange or green glow pixels → connected components →
    horizontal rows. Rows glued together by glare are split; rows broken into halves at low
@@ -35,29 +35,38 @@ The green row, which many clocks use for the current prayer, is also detected.
 ## Project layout
 
 ```
-scanner-core/   Pure Kotlin/JVM: image processing, 7-segment decoding, prayer rules,
-                frame voting, alarm planning. Unit-tested against real clock photos.
-app/            Android app (Kotlin, Jetpack Compose, CameraX)
-  scan/         CameraX analyzer → scanner → frame voter
-  ui/           Home, Scan, Review screens
-  alarm/        AlarmManager.setAlarmClock scheduling, ringing notification,
-                full-screen alarm, reschedule after reboot/time change
+core/                 Pure Kotlin/JVM, unit-tested on a desktop JVM
+  scanner/            LED clock scanner, 7-segment decoding, prayer rules, frame voting
+  core/               EventPlanner (decides every alarm), FireLogAnalyzer (alarm reliability)
+app/                  Android app (Kotlin, Jetpack Compose, CameraX, Room, DataStore)
+  data/               Room database (mosques, prayer rules, prayer log, snoozes, alarm fire log),
+                      settings, repositories, migration from the MVP's saved times
+  alarm/              AlarmCoordinator (registers the plan), EventReceiver, RingService
+                      (foreground ringing), AlarmActivity (full-screen alarm)
+  reliability/        Permission checks, phone-brand battery guides, fire-log analysis
+  scan/, ui/          Camera scanner and Compose screens
+docs/                 Stitch UI prompts, feature list, technical design
 ```
 
-## Build & run
+## Build & test
 
 Requirements: Android Studio (or JDK 17+ and the Android SDK, platform 35).
 
 ```bash
-./gradlew :scanner-core:test     # scanner tests on sample photos
-./gradlew assembleDebug          # APK → app/build/outputs/apk/debug/app-debug.apk
+./gradlew :core:test               # scanner + planner tests (JVM)
+./gradlew :app:testDebugUnitTest   # alarm engine + ring service tests (Robolectric)
+./gradlew assembleDebug            # APK → app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Scanner debug images (binarised, de-skewed rows) can be written during the tests:
 
 ```bash
-SCANNER_DEBUG_DIR=/tmp/scan-debug ./gradlew :scanner-core:test --rerun-tasks
+SCANNER_DEBUG_DIR=/tmp/scan-debug ./gradlew :core:test --rerun-tasks
 ```
+
+Robolectric downloads its Android framework jars on first run. On machines without access to
+Maven Central, put `android-all-instrumented-*.jar` files in `.robolectric-deps/` and the
+tests run offline.
 
 ## Current accuracy (sample photos)
 
@@ -70,12 +79,27 @@ SCANNER_DEBUG_DIR=/tmp/scan-debug ./gradlew :scanner-core:test --rerun-tasks
 | `clock_a_zoomed.jpg`: digital zoom, heavily over-exposed | 2/6 rows (the case the low-exposure live scan prevents) |
 
 To improve accuracy further, add more photos or short videos to
-`scanner-core/src/test/resources/samples/` with their expected times in `SampleImagesTest`.
+`core/src/test/resources/samples/` with their expected times in `SampleImagesTest`.
 
 ## Alarm behaviour
 
-- One exact alarm per prayer via `AlarmManager.setAlarmClock` (works in Doze, shows the
-  alarm icon). Each alarm reschedules the next one when it rings.
+- `EventPlanner` (pure, in `core`) decides every alarm for the next 48 hours. `AlarmCoordinator`
+  cancels everything it registered before and registers the fresh plan. It runs on app start,
+  after every change, after every alarm, and on reboot / time / time-zone change.
+- Prayer alarms use `AlarmManager.setAlarmClock` (exact, works in Doze, shows the alarm icon).
+- When an alarm fires, `RingService` (a foreground service) loops the phone's alarm sound on
+  the alarm stream, gradually raises the volume, vibrates, and opens the full-screen alarm over
+  the lock screen. If nobody answers, it stops after 5 minutes.
+- Alarm actions:
+  - **I'm going** records the prayer as prayed.
+  - **Remind me in 5 / 10 / 20 min** snoozes (the default is set in settings).
+  - **Dismiss** stops the alarm.
 - Jummah rings on Fridays only. When Jummah is on, Zuhr is skipped on Fridays.
 - Optional "ring N minutes before jamaat".
-- Alarms are re-registered after reboot, app update, and time or time-zone changes.
+- **Reliability:**
+  - Checks notifications, exact alarms, battery optimization and full-screen permission.
+  - Shows step-by-step guides for Xiaomi, Oppo/Realme/OnePlus, Vivo, Huawei/Honor,
+    Infinix/Tecno and Samsung.
+  - Logs when each alarm was due and when it actually rang, and warns if the phone delayed
+    or blocked one.
+  - A test alarm rings 1 minute later to confirm alarms work.

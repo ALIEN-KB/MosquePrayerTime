@@ -1,6 +1,5 @@
 package com.mosqueprayertime.scanner
 
-import java.time.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -40,36 +39,6 @@ class PrayerRulesTest {
         assertEquals(12 * 60 + 30, Prayer.ZUHR.toMinuteOfDay(ClockTime(12, 30)))
         assertEquals(13 * 60 + 30, Prayer.ZUHR.toMinuteOfDay(ClockTime(1, 30)))
         assertEquals(20 * 60 + 45, Prayer.ISHA.toMinuteOfDay(ClockTime(8, 45)))
-    }
-}
-
-class AlarmPlannerTest {
-    // 2026-11-25 is a Wednesday; 2026-11-27 is a Friday.
-    private val wed = LocalDateTime.of(2026, 11, 25, 10, 0)
-
-    @Test fun laterTodayOrTomorrow() {
-        val asr = PrayerAlarm(Prayer.ASR, ClockTime(4, 15))
-        assertEquals(LocalDateTime.of(2026, 11, 25, 16, 15), AlarmPlanner.nextTrigger(asr, wed, false))
-        val fajr = PrayerAlarm(Prayer.FAJR, ClockTime(5, 15))
-        assertEquals(LocalDateTime.of(2026, 11, 26, 5, 15), AlarmPlanner.nextTrigger(fajr, wed, false))
-    }
-
-    @Test fun minutesBefore() {
-        val maghrib = PrayerAlarm(Prayer.MAGHRIB, ClockTime(5, 42), minutesBefore = 10)
-        assertEquals(LocalDateTime.of(2026, 11, 25, 17, 32), AlarmPlanner.nextTrigger(maghrib, wed, false))
-    }
-
-    @Test fun jummahOnlyOnFridayAndReplacesZuhr() {
-        val jummah = PrayerAlarm(Prayer.JUMMAH, ClockTime(2, 0))
-        assertEquals(LocalDateTime.of(2026, 11, 27, 14, 0), AlarmPlanner.nextTrigger(jummah, wed, true))
-        val thursdayEvening = LocalDateTime.of(2026, 11, 26, 20, 0)
-        val zuhr = PrayerAlarm(Prayer.ZUHR, ClockTime(1, 30))
-        assertEquals(LocalDateTime.of(2026, 11, 28, 13, 30), AlarmPlanner.nextTrigger(zuhr, thursdayEvening, true))
-        assertEquals(LocalDateTime.of(2026, 11, 27, 13, 30), AlarmPlanner.nextTrigger(zuhr, thursdayEvening, false))
-    }
-
-    @Test fun disabledNeverRings() {
-        assertNull(AlarmPlanner.nextTrigger(PrayerAlarm(Prayer.ISHA, ClockTime(8, 45), enabled = false), wed, false))
     }
 }
 

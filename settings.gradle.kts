@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "MosquePrayerTime"
-include(":app", ":scanner-core")
+include(":app", ":core")

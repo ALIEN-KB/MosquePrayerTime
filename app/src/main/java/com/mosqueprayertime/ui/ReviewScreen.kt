@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,7 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mosqueprayertime.scanner.ClockTime
 import com.mosqueprayertime.scanner.Prayer
-import com.mosqueprayertime.scanner.PrayerAlarm
+import com.mosqueprayertime.core.PrayerRule
+import com.mosqueprayertime.data.AlarmSettings
 import com.mosqueprayertime.scanner.PrayerRules
 
 /**
@@ -44,16 +46,18 @@ import com.mosqueprayertime.scanner.PrayerRules
  */
 @Composable
 fun ReviewScreen(
-    initial: List<PrayerAlarm>,
+    initial: List<PrayerRule>,
+    initialSettings: AlarmSettings,
     /** Per-prayer agreement 0..1 from the scanner, or null when entered manually. */
     agreement: List<Double>?,
     highlighted: Int?,
-    onSave: (List<PrayerAlarm>) -> Unit,
+    onSave: (List<PrayerRule>, AlarmSettings) -> Unit,
     onRescan: () -> Unit,
 ) {
     val context = LocalContext.current
     val alarms = remember { mutableStateListOf(*initial.toTypedArray()) }
     var minutesBefore by remember { mutableIntStateOf(initial.firstOrNull()?.minutesBefore ?: 0) }
+    var alarmSettings by remember { mutableStateOf(initialSettings) }
     val violations = PrayerRules.violations(alarms.map { it.time })
 
     Column(
@@ -110,12 +114,33 @@ fun ReviewScreen(
             }
         }
 
+        Text("Default snooze", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(5, 10, 20).forEach { m ->
+                FilterChip(
+                    selected = alarmSettings.snoozeMinutes == m,
+                    onClick = { alarmSettings = alarmSettings.copy(snoozeMinutes = m) },
+                    label = { Text("$m min") },
+                )
+            }
+        }
+        SettingSwitch("Gradually increase volume", alarmSettings.gradualVolume) { alarmSettings = alarmSettings.copy(gradualVolume = it) }
+        SettingSwitch("Vibrate", alarmSettings.vibrate) { alarmSettings = alarmSettings.copy(vibrate = it) }
+
         Spacer(Modifier.height(8.dp))
         Button(
-            onClick = { onSave(alarms.map { it.copy(minutesBefore = minutesBefore) }) },
+            onClick = { onSave(alarms.map { it.copy(minutesBefore = minutesBefore) }, alarmSettings) },
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) { Text("Set alarms") }
         OutlinedButton(onClick = onRescan, modifier = Modifier.fillMaxWidth()) { Text("Scan again") }
+    }
+}
+
+@Composable
+private fun SettingSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

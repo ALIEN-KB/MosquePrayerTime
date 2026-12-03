@@ -1,8 +1,13 @@
 # Jamaat Alarm: Technical Design
 
+> **Status:** Phase 1 (foundation) is implemented: Room + DataStore + MVP migration,
+> `EventPlanner` + `AlarmCoordinator`, `RingService` + full-screen alarm with
+> I'm going / snooze / dismiss, and the reliability checker with brand guides, fire log and test alarm.
+> The tone picker is Phase 3; Phase 1 rings the phone's default alarm sound.
+
 This document explains **how** each feature in [feature-implementation.md](feature-implementation.md)
 will be built: the architecture, data model, Android APIs, algorithms, and build order.
-It builds on the existing MVP code (`scanner-core` + `app`).
+It builds on the existing MVP code (`core` + `app`).
 
 ---
 
@@ -12,7 +17,7 @@ It builds on the existing MVP code (`scanner-core` + `app`).
 
 | Module | Type | Contents |
 |---|---|---|
-| `scanner-core` → renamed **`core`** | Pure Kotlin/JVM (no Android) | LED clock scanner (exists), prayer-time calculation, time rules, **event planner** (decides every alarm/notification), stats math, verse-of-the-day selection, backup format. All unit-tested on the JVM. |
+| `core` → renamed **`core`** | Pure Kotlin/JVM (no Android) | LED clock scanner (exists), prayer-time calculation, time rules, **event planner** (decides every alarm/notification), stats math, verse-of-the-day selection, backup format. All unit-tested on the JVM. |
 | `app` | Android application | Room database, DataStore settings, repositories, AlarmManager scheduling, ringing service, receivers, Compose UI + ViewModels, Glance widgets. |
 | `wear` (P2) | Wear OS app | Watch alarm UI, synced from the phone. |
 
@@ -411,7 +416,7 @@ This is the only feature that needs Google Play services (on the watch side).
 | Level | What | How |
 |---|---|---|
 | Unit (JVM, `core`) | Scanner, calculator, rules and validator, **EventPlanner** (Friday, Ramadan, two-stage, DST and timezone change, midnight edges), stats, verse selection, backup round-trip | JUnit, fixed clocks. The planner gets the most tests. |
-| Scanner accuracy | Real clock photos and videos | `scanner-core/src/test/resources/samples` (add your videos here). |
+| Scanner accuracy | Real clock photos and videos | `core/src/test/resources/samples` (add your videos here). |
 | Android integration | Room migrations, repositories, receivers | Robolectric + Room in-memory DB. |
 | UI | Key flows (scan → review → save, alarm actions) | Compose UI tests. |
 | Device matrix (manual) | Alarms with the screen locked overnight on Xiaomi, Oppo/Realme, Vivo, Infinix/Tecno, Samsung, Pixel | `AlarmFireLog` shows lateness. Run for 3 nights per device before each release. |

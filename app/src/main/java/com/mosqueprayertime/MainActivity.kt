@@ -18,6 +18,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,32 +29,38 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import com.mosqueprayertime.alarm.AlarmNotifications
-import com.mosqueprayertime.alarm.AlarmScheduler
-import com.mosqueprayertime.alarm.AlarmStore
+import com.mosqueprayertime.alarm.AlarmCoordinator
+import com.mosqueprayertime.core.EventPlanner
+import com.mosqueprayertime.core.PrayerRule
+import com.mosqueprayertime.data.AlarmSettings
+import com.mosqueprayertime.reliability.ReliabilityChecker
 import com.mosqueprayertime.scan.decodeForScan
 import com.mosqueprayertime.scanner.ClockScanner
 import com.mosqueprayertime.scanner.ClockTime
 import com.mosqueprayertime.scanner.Prayer
-import com.mosqueprayertime.scanner.PrayerAlarm
 import com.mosqueprayertime.ui.HomeScreen
+import com.mosqueprayertime.ui.ReliabilityScreen
 import com.mosqueprayertime.ui.ReviewScreen
 import com.mosqueprayertime.ui.ScanScreen
+import com.mosqueprayertime.ui.rememberReliability
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.LocalDateTime
 
 private sealed interface Screen {
     data object Home : Screen
     data object Scan : Screen
     data object Busy : Screen
-    data class Review(val alarms: List<PrayerAlarm>, val agreement: List<Double>?, val highlighted: Int?) : Screen
+    data object Reliability : Screen
+    data class Review(val rules: List<PrayerRule>, val agreement: List<Double>?, val highlighted: Int?) : Screen
 }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        AlarmNotifications.ensureChannel(this)
         setContent {
             val colors = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFF81C784))
             else lightColorScheme(primary = Color(0xFF2E7D32))
@@ -66,14 +74,25 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun App() {
     val context = LocalContext.current
-    val store = remember { AlarmStore(context) }
+    val c = remember { context.container }
     val scope = rememberCoroutineScope()
-    var saved by remember { mutableStateOf(store.load()) }
-    var triggers by remember { mutableStateOf(AlarmScheduler.scheduleAll(context)) }
-    var screen by remember { mutableStateOf<Screen>(Screen.Home) }
 
-    fun defaults(): List<PrayerAlarm> = saved ?: listOf("5:00", "1:30", "4:30", "5:45", "7:30", "1:30").mapIndexed { i, t ->
-        PrayerAlarm(Prayer.entries[i], t.split(":").let { ClockTime(it[0].toInt(), it[1].toInt()) })
+    // One-time import of MVP data, then make sure the registered alarms match the plan.
+    LaunchedEffect(Unit) {
+        c.prayers.migrateLegacy(context, c.settings)
+        AlarmCoordinator.rescheduleAll(context)
+    }
+
+    val rules by c.prayers.activeRulesFlow.collectAsState(initial = null)
+    val mosque by c.prayers.activeMosqueFlow.collectAsState(initial = null)
+    val settings by c.settings.flow.collectAsState(initial = AlarmSettings())
+    val prayedToday by remember { c.prayers.logsFor(LocalDate.now()).map { logs -> logs.map { it.prayer }.toSet() } }
+        .collectAsState(initial = emptySet())
+    var screen by remember { mutableStateOf<Screen>(Screen.Home) }
+    val reliability = rememberReliability()
+
+    fun defaults(): List<PrayerRule> = rules ?: listOf("5:00", "1:30", "4:30", "5:45", "7:30", "1:30").mapIndexed { i, t ->
+        PrayerRule(Prayer.entries[i], t.split(":").let { ClockTime(it[0].toInt(), it[1].toInt()) })
     }
 
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -86,7 +105,7 @@ private fun App() {
             val times = result?.times
             screen = if (times != null) {
                 Screen.Review(
-                    defaults().mapIndexed { i, a -> a.copy(time = times[i]) },
+                    defaults().mapIndexed { i, r -> r.copy(time = times[i]) },
                     agreement = List(times.size) { 0.7 }, // single photo: ask the user to check every row
                     highlighted = result.highlighted,
                 )
@@ -102,18 +121,21 @@ private fun App() {
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         when (val s = screen) {
             Screen.Home -> HomeScreen(
-                alarms = saved,
-                nextTriggers = triggers,
-                scannedAtMillis = store.scannedAt(),
+                rules = rules,
+                nextRings = rules?.let { EventPlanner.nextRings(LocalDateTime.now(), it) } ?: emptyMap(),
+                prayedToday = prayedToday,
+                scannedAtMillis = mosque?.lastScannedAt,
+                reliability = reliability,
                 onScan = { screen = Screen.Scan },
                 onEdit = { screen = Screen.Review(defaults(), null, null) },
+                onReliability = { screen = Screen.Reliability },
             )
             Screen.Scan -> ScanScreen(
-                onScanned = { c ->
+                onScanned = { cons ->
                     screen = Screen.Review(
-                        defaults().mapIndexed { i, a -> a.copy(time = c.times[i]) },
-                        agreement = c.agreement,
-                        highlighted = c.highlighted,
+                        defaults().mapIndexed { i, r -> r.copy(time = cons.times[i]) },
+                        agreement = cons.agreement,
+                        highlighted = cons.highlighted,
                     )
                 },
                 onPickPhoto = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -121,16 +143,22 @@ private fun App() {
                 onBack = { screen = Screen.Home },
             )
             Screen.Busy -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+            Screen.Reliability -> ReliabilityScreen(onBack = { screen = Screen.Home })
             is Screen.Review -> ReviewScreen(
-                initial = s.alarms,
+                initial = s.rules,
+                initialSettings = settings,
                 agreement = s.agreement,
                 highlighted = s.highlighted,
-                onSave = { alarms ->
-                    store.save(alarms)
-                    saved = alarms
-                    triggers = AlarmScheduler.scheduleAll(context)
-                    Toast.makeText(context, "Alarms set", Toast.LENGTH_SHORT).show()
-                    screen = Screen.Home
+                onSave = { newRules, newSettings ->
+                    scope.launch {
+                        c.prayers.saveRules(newRules)
+                        c.settings.save(newSettings)
+                        AlarmCoordinator.rescheduleAll(context)
+                        Toast.makeText(context, "Alarms set", Toast.LENGTH_SHORT).show()
+                        // First time on a phone that may block alarms: show the fixes right away.
+                        val ok = ReliabilityChecker.checks(context).all { it.ok }
+                        screen = if (ok) Screen.Home else Screen.Reliability
+                    }
                 },
                 onRescan = { screen = Screen.Scan },
             )
