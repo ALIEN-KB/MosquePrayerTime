@@ -16,6 +16,8 @@ kotlin {
 }
 
 dependencies {
+    // Astronomical prayer times (MIT, no dependencies). Used for sunset-following Maghrib and the drift guard.
+    implementation("com.batoulapps.adhan:adhan:1.2.1")
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
 }

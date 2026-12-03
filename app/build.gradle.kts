@@ -37,6 +37,10 @@ android {
         compose = true
     }
 
+    // Room schema JSONs (a few KB) go into debug builds only, so the Robolectric migration test can
+    // build old database versions (Robolectric reads the app's merged assets, not test assets).
+    sourceSets["debug"].assets.srcDir("$projectDir/schemas")
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
@@ -71,6 +75,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation("androidx.room:room-testing:2.7.2")
     testImplementation(kotlin("test"))
 
     val room = "2.7.2"

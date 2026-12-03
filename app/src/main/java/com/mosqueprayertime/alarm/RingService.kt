@@ -256,6 +256,7 @@ object AlarmNotifications {
     /** Silent channel: [RingService] plays the sound itself so it can loop and ramp volume. */
     const val RINGING_CHANNEL = "alarm_ringing"
     const val WARNING_CHANNEL = "reliability"
+    const val TIMES_CHANNEL = "time_changes"
 
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -275,6 +276,13 @@ object AlarmNotifications {
             nm.createNotificationChannel(
                 NotificationChannel(WARNING_CHANNEL, "Alarm problems", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = "Warns when your phone delayed or blocked an alarm"
+                },
+            )
+        }
+        if (nm.getNotificationChannel(TIMES_CHANNEL) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(TIMES_CHANNEL, "Mosque time changes", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Tells you when your mosque has probably changed its jamaat times"
                 },
             )
         }

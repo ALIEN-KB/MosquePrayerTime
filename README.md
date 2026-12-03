@@ -37,13 +37,15 @@ The green row, which many clocks use for the current prayer, is also detected.
 ```
 core/                 Pure Kotlin/JVM, unit-tested on a desktop JVM
   scanner/            LED clock scanner, 7-segment decoding, prayer rules, frame voting
-  core/               EventPlanner (decides every alarm), FireLogAnalyzer (alarm reliability)
+  core/               EventPlanner (decides every alarm), FireLogAnalyzer (alarm reliability),
+                      PrayerCalculator (Adhan), RuleValidator (drift guard), Cities (bundled list)
 app/                  Android app (Kotlin, Jetpack Compose, CameraX, Room, DataStore)
   data/               Room database (mosques, prayer rules, prayer log, snoozes, alarm fire log),
                       settings, repositories, migration from the MVP's saved times
   alarm/              AlarmCoordinator (registers the plan), EventReceiver, RingService
                       (foreground ringing), AlarmActivity (full-screen alarm)
   reliability/        Permission checks, phone-brand battery guides, fire-log analysis
+  location/           One-off location fix through LocationManager (no Play services)
   scan/, ui/          Camera scanner and Compose screens
 docs/                 Stitch UI prompts, feature list, technical design
 ```
@@ -53,8 +55,8 @@ docs/                 Stitch UI prompts, feature list, technical design
 Requirements: Android Studio (or JDK 17+ and the Android SDK, platform 35).
 
 ```bash
-./gradlew :core:test               # scanner + planner tests (JVM)
-./gradlew :app:testDebugUnitTest   # alarm engine + ring service tests (Robolectric)
+./gradlew :core:test               # scanner, planner, calculator, drift guard tests (JVM)
+./gradlew :app:testDebugUnitTest   # alarm engine, ring service, DB migration tests (Robolectric)
 ./gradlew assembleDebug            # APK → app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -103,3 +105,20 @@ To improve accuracy further, add more photos or short videos to
   - Logs when each alarm was due and when it actually rang, and warns if the phone delayed
     or blocked one.
   - A test alarm rings 1 minute later to confirm alarms work.
+
+## Times that stay right all year
+
+- **Location** (optional, asked once): "Use my current location" (framework `LocationManager`,
+  works without Google Play services) or a bundled city list for Pakistan, India, Bangladesh,
+  Afghanistan, the UK and the Gulf. It is used only on the phone.
+- **Calculation:** Adhan library, Karachi method and Hanafi Asr by default; other methods and
+  Shafi Asr can be chosen. Checked in tests against an independent implementation of the
+  formulas for Lahore, Karachi and Delhi in all four seasons (within 2 minutes).
+- **Follow automatically:** any prayer can follow its calculated time plus an offset taken from
+  the scanned time. Maghrib does this by default once a location is set (e.g. sunset + 6 min).
+  Other prayers keep the clock's fixed time, because mosques change those in steps.
+- **Drift guard:** every fixed time is checked against its prayer window (Fajr before sunrise,
+  Zuhr before Asr, Asr before sunset, Isha after Isha starts) for the next 7 days. If one
+  leaves its window, Home shows "Your mosque has probably changed its times" with a Rescan
+  button and one notification is sent. A time that is already impossible is moved to the
+  nearest valid time so the alarm never points to a jamaat that can't happen.

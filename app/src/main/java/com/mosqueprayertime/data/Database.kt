@@ -1,5 +1,6 @@
 package com.mosqueprayertime.data
 
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -24,14 +25,16 @@ data class MosqueEntity(
     val timeZone: String,
     val isActive: Boolean,
     val lastScannedAt: Long,
+    /** Shown to the user: a city name or "Near Lahore". Added in schema version 2. */
+    val placeName: String? = null,
 )
 
-/** How one prayer's jamaat time is derived at a mosque. Phase 1 uses FIXED only. */
+/** How one prayer's jamaat time is derived at a mosque (see core RuleMode). */
 @Entity(tableName = "prayer_rule", primaryKeys = ["mosqueId", "prayer"])
 data class PrayerRuleEntity(
     val mosqueId: Long,
     val prayer: Prayer,
-    /** "FIXED" (time from the clock) or, from phase 2, "FOLLOW_CALCULATED". */
+    /** RuleMode name: "FIXED" (time from the clock) or "FOLLOW_CALCULATED" (start + offsetMinutes). */
     val mode: String = "FIXED",
     val hour: Int,
     val minute: Int,
@@ -149,8 +152,9 @@ interface FireLogDao {
 
 @Database(
     entities = [MosqueEntity::class, PrayerRuleEntity::class, PrayerLogEntity::class, SnoozeEntity::class, AlarmFireLogEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun mosques(): MosqueDao

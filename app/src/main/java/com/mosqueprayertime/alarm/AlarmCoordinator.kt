@@ -11,6 +11,7 @@ import com.mosqueprayertime.container
 import com.mosqueprayertime.core.EventPlanner
 import com.mosqueprayertime.core.PlannedEvent
 import com.mosqueprayertime.core.PrayerRing
+import com.mosqueprayertime.core.RuleValidator
 import com.mosqueprayertime.data.AlarmFireLogEntity
 import com.mosqueprayertime.data.toMillis
 import kotlinx.coroutines.sync.Mutex
@@ -42,7 +43,9 @@ object AlarmCoordinator {
         val now = LocalDateTime.now()
         val nowMs = now.toMillis()
         c.prayers.clearExpiredSnoozes()
-        val events = EventPlanner.plan(now, c.prayers.activeRules(), c.prayers.snoozes())
+        val rules = c.prayers.activeRules()
+        val astronomy = c.prayers.calculator(c.settings)
+        val events = EventPlanner.plan(now, rules, c.prayers.snoozes(), astronomy = astronomy)
 
         val fireLog = c.db.fireLog()
         fireLog.pendingFuture(nowMs).forEach { cancel(context, it.eventKey) }
@@ -50,6 +53,9 @@ object AlarmCoordinator {
         events.forEach { register(context, it) }
         fireLog.insertAll(events.map { AlarmFireLogEntity(eventKey = it.key, scheduledAtMillis = it.at.toMillis()) })
         fireLog.prune(nowMs - KEEP_LOG_DAYS * 86_400_000L)
+
+        val drift = if (astronomy == null) emptyList() else RuleValidator.drift(rules, now.toLocalDate(), astronomy)
+        TimeChangeNotifier.update(context, drift)
     }
 
     /** Real alarm through the normal path, 60 s from now, to prove the phone lets alarms ring. */

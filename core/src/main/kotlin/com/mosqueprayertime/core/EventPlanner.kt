@@ -5,16 +5,33 @@ import com.mosqueprayertime.scanner.Prayer
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
+
+/** How a prayer's jamaat time is derived. */
+enum class RuleMode {
+    /** The time read from the clock, every day (mosques change these in steps). */
+    FIXED,
+    /** Calculated start time + [PrayerRule.offsetMinutes], e.g. Maghrib = sunset + 5 min. */
+    FOLLOW_CALCULATED,
+}
 
 /** The user's alarm configuration for one prayer at the active mosque. */
 data class PrayerRule(
     val prayer: Prayer,
-    /** Jamaat time as shown on the mosque clock (12-hour, AM/PM implied by the prayer). */
+    /**
+     * Jamaat time as shown on the mosque clock (12-hour, AM/PM implied by the prayer). For
+     * FOLLOW_CALCULATED rules this is the time when the rule was saved, used when no location is set.
+     */
     val time: ClockTime,
     val enabled: Boolean = true,
     /** Ring this many minutes before the jamaat time. */
     val minutesBefore: Int = 0,
-)
+    val mode: RuleMode = RuleMode.FIXED,
+    /** FOLLOW_CALCULATED only: minutes after the calculated start. */
+    val offsetMinutes: Int = 0,
+) {
+    val fixedTime: LocalTime get() = LocalTime.of(0, 0).plusMinutes(prayer.toMinuteOfDay(time).toLong())
+}
 
 /** Something the app must do at an exact moment. Every alarm the app sets is one of these. */
 sealed interface PlannedEvent {
@@ -46,6 +63,8 @@ data class Snooze(val prayer: Prayer, val until: LocalDateTime, val jamaat: Loca
  *  - Jummah rings on Fridays only; when Jummah is enabled, Zuhr is skipped on Fridays.
  *  - minutesBefore shifts the ring time, never the jamaat time.
  *  - A snoozed prayer rings at the snooze time; it does not ring twice for the same jamaat.
+ *  - With [Astronomy], FOLLOW rules move with the calculation and fixed times that left their
+ *    prayer window are moved to the nearest valid time (see [RuleValidator]).
  */
 object EventPlanner {
 
@@ -54,6 +73,7 @@ object EventPlanner {
         rules: List<PrayerRule>,
         snoozes: List<Snooze> = emptyList(),
         horizonHours: Long = 48,
+        astronomy: Astronomy? = null,
     ): List<PlannedEvent> {
         val end = now.plusHours(horizonHours)
         val jummahEnabled = rules.any { it.prayer == Prayer.JUMMAH && it.enabled }
@@ -66,7 +86,7 @@ object EventPlanner {
         while (!date.isAfter(end.toLocalDate())) {
             for (rule in rules) {
                 if (!rule.enabled || !ringsOn(rule.prayer, date, jummahEnabled)) continue
-                val jamaat = jamaatAt(rule, date)
+                val jamaat = jamaatAt(rule, date, astronomy)
                 val ringAt = jamaat.minusMinutes(rule.minutesBefore.toLong())
                 if (!ringAt.isAfter(now) || ringAt.isAfter(end)) continue
                 // Already handled by a snooze for this same jamaat.
@@ -79,8 +99,13 @@ object EventPlanner {
     }
 
     /** Next ring per prayer, for display ("Rings Thu 4:15 PM"). */
-    fun nextRings(now: LocalDateTime, rules: List<PrayerRule>, snoozes: List<Snooze> = emptyList()): Map<Prayer, PrayerRing> =
-        plan(now, rules, snoozes, horizonHours = 24 * 8)
+    fun nextRings(
+        now: LocalDateTime,
+        rules: List<PrayerRule>,
+        snoozes: List<Snooze> = emptyList(),
+        astronomy: Astronomy? = null,
+    ): Map<Prayer, PrayerRing> =
+        plan(now, rules, snoozes, horizonHours = 24 * 8, astronomy = astronomy)
             .filterIsInstance<PrayerRing>()
             .groupBy { it.prayer }
             .mapValues { (_, rings) -> rings.minBy { it.at } }
@@ -94,6 +119,6 @@ object EventPlanner {
         }
     }
 
-    fun jamaatAt(rule: PrayerRule, date: LocalDate): LocalDateTime =
-        date.atStartOfDay().plusMinutes(rule.prayer.toMinuteOfDay(rule.time).toLong())
+    fun jamaatAt(rule: PrayerRule, date: LocalDate, astronomy: Astronomy? = null): LocalDateTime =
+        date.atTime(RuleValidator.resolve(rule, date, astronomy).time)
 }

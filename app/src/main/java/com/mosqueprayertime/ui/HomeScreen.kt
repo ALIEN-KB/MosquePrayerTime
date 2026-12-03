@@ -22,10 +22,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mosqueprayertime.core.Astronomy
+import com.mosqueprayertime.core.DriftIssue
 import com.mosqueprayertime.core.PrayerRing
 import com.mosqueprayertime.core.PrayerRule
+import com.mosqueprayertime.core.RuleMode
+import com.mosqueprayertime.core.RuleValidator
+import com.mosqueprayertime.data.CalcSettings
 import com.mosqueprayertime.reliability.ReliabilityState
 import com.mosqueprayertime.scanner.Prayer
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 @Composable
@@ -35,9 +41,14 @@ fun HomeScreen(
     prayedToday: Set<Prayer>,
     scannedAtMillis: Long?,
     reliability: ReliabilityState?,
+    astronomy: Astronomy?,
+    placeName: String?,
+    calc: CalcSettings,
+    drift: List<DriftIssue>,
     onScan: () -> Unit,
     onEdit: () -> Unit,
     onReliability: () -> Unit,
+    onLocation: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -69,6 +80,33 @@ fun HomeScreen(
             }
         }
 
+        if (drift.isNotEmpty()) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0))) {
+                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                    Text("Your mosque has probably changed its times", style = MaterialTheme.typography.titleSmall, color = Color(0xFFE65100))
+                    Text(driftMessage(drift) + " Rescan the clock to keep your alarms right.", style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = onScan, modifier = Modifier.padding(top = 6.dp)) { Text("Rescan now") }
+                }
+            }
+        }
+
+        if (astronomy == null) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                modifier = Modifier.clickable(onClick = onLocation),
+            ) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Set your location so Maghrib follows sunset and you're warned when your mosque's times change.",
+                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                    )
+                    OutlinedButton(onClick = onLocation) { Text("Set") }
+                }
+            }
+        } else {
+            LocationLine(placeName, calc, onLocation)
+        }
+
         if (rules == null) {
             Text(
                 "Scan your mosque's prayer clock and the app will set an alarm for each jamaat time.",
@@ -77,7 +115,9 @@ fun HomeScreen(
         } else {
             val fmt = DateTimeFormatter.ofPattern("EEE h:mm a")
             val soonest = nextRings.values.minByOrNull { it.at }
+            val today = LocalDate.now()
             rules.forEach { r ->
+                val resolved = RuleValidator.resolve(r, today, astronomy)
                 val next = nextRings[r.prayer]
                 val isNext = next != null && next == soonest
                 Card(
@@ -88,12 +128,15 @@ fun HomeScreen(
                         Column(Modifier.weight(1f)) {
                             Text(r.prayer.arabic, fontSize = 20.sp)
                             Text(
-                                r.prayer.english + (if (r.prayer in prayedToday) " · ✅ prayed" else ""),
+                                r.prayer.english +
+                                    (if (r.mode == RuleMode.FOLLOW_CALCULATED && astronomy != null) " · follows ${r.prayer.calculatedReference()}" else "") +
+                                    (if (resolved.adjusted) " · moved into prayer time" else "") +
+                                    (if (r.prayer in prayedToday) " · ✅ prayed" else ""),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(formatWithAmPm(r.prayer, r.time), fontSize = 22.sp)
+                            Text(resolved.time.formatted(), fontSize = 22.sp)
                             Text(
                                 when {
                                     !r.enabled -> "Off"

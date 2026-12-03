@@ -1,0 +1,90 @@
+# name,country,latitude,longitude,time zone
+Karachi,PK,24.8607,67.0011,Asia/Karachi
+Lahore,PK,31.5204,74.3587,Asia/Karachi
+Islamabad,PK,33.6844,73.0479,Asia/Karachi
+Rawalpindi,PK,33.5651,73.0169,Asia/Karachi
+Faisalabad,PK,31.4504,73.1350,Asia/Karachi
+Multan,PK,30.1575,71.5249,Asia/Karachi
+Peshawar,PK,34.0151,71.5249,Asia/Karachi
+Quetta,PK,30.1798,66.9750,Asia/Karachi
+Hyderabad (Sindh),PK,25.3960,68.3578,Asia/Karachi
+Gujranwala,PK,32.1877,74.1945,Asia/Karachi
+Sialkot,PK,32.4945,74.5229,Asia/Karachi
+Sargodha,PK,32.0740,72.6861,Asia/Karachi
+Bahawalpur,PK,29.3956,71.6836,Asia/Karachi
+Sukkur,PK,27.7052,68.8574,Asia/Karachi
+Larkana,PK,27.5570,68.2264,Asia/Karachi
+Nawabshah,PK,26.2442,68.4100,Asia/Karachi
+Abbottabad,PK,34.1688,73.2215,Asia/Karachi
+Mardan,PK,34.1986,72.0404,Asia/Karachi
+Mingora (Swat),PK,34.7717,72.3600,Asia/Karachi
+Kohat,PK,33.5869,71.4429,Asia/Karachi
+Dera Ismail Khan,PK,31.8314,70.9019,Asia/Karachi
+Dera Ghazi Khan,PK,30.0459,70.6403,Asia/Karachi
+Rahim Yar Khan,PK,28.4202,70.2952,Asia/Karachi
+Sahiwal,PK,30.6682,73.1114,Asia/Karachi
+Okara,PK,30.8138,73.4534,Asia/Karachi
+Kasur,PK,31.1187,74.4508,Asia/Karachi
+Sheikhupura,PK,31.7167,73.9850,Asia/Karachi
+Gujrat,PK,32.5731,74.0789,Asia/Karachi
+Jhelum,PK,32.9425,73.7257,Asia/Karachi
+Jhang,PK,31.2681,72.3181,Asia/Karachi
+Chiniot,PK,31.7200,72.9789,Asia/Karachi
+Muzaffarabad,PK,34.3700,73.4711,Asia/Karachi
+Mirpur (AJK),PK,33.1478,73.7517,Asia/Karachi
+Gilgit,PK,35.9208,74.3144,Asia/Karachi
+Turbat,PK,26.0023,63.0440,Asia/Karachi
+Gwadar,PK,25.1264,62.3225,Asia/Karachi
+Delhi,IN,28.6139,77.2090,Asia/Kolkata
+Mumbai,IN,19.0760,72.8777,Asia/Kolkata
+Hyderabad (Telangana),IN,17.3850,78.4867,Asia/Kolkata
+Bengaluru,IN,12.9716,77.5946,Asia/Kolkata
+Chennai,IN,13.0827,80.2707,Asia/Kolkata
+Kolkata,IN,22.5726,88.3639,Asia/Kolkata
+Lucknow,IN,26.8467,80.9462,Asia/Kolkata
+Kanpur,IN,26.4499,80.3319,Asia/Kolkata
+Ahmedabad,IN,23.0225,72.5714,Asia/Kolkata
+Surat,IN,21.1702,72.8311,Asia/Kolkata
+Pune,IN,18.5204,73.8567,Asia/Kolkata
+Aurangabad,IN,19.8762,75.3433,Asia/Kolkata
+Nagpur,IN,21.1458,79.0882,Asia/Kolkata
+Bhopal,IN,23.2599,77.4126,Asia/Kolkata
+Indore,IN,22.7196,75.8577,Asia/Kolkata
+Jaipur,IN,26.9124,75.7873,Asia/Kolkata
+Agra,IN,27.1767,78.0081,Asia/Kolkata
+Aligarh,IN,27.8974,78.0880,Asia/Kolkata
+Meerut,IN,28.9845,77.7064,Asia/Kolkata
+Moradabad,IN,28.8386,78.7733,Asia/Kolkata
+Bareilly,IN,28.3670,79.4304,Asia/Kolkata
+Deoband,IN,29.6929,77.6800,Asia/Kolkata
+Varanasi,IN,25.3176,82.9739,Asia/Kolkata
+Patna,IN,25.5941,85.1376,Asia/Kolkata
+Srinagar,IN,34.0837,74.7973,Asia/Kolkata
+Jammu,IN,32.7266,74.8570,Asia/Kolkata
+Kozhikode,IN,11.2588,75.7804,Asia/Kolkata
+Malappuram,IN,11.0510,76.0711,Asia/Kolkata
+Mysuru,IN,12.2958,76.6394,Asia/Kolkata
+Dhaka,BD,23.8103,90.4125,Asia/Dhaka
+Chittagong,BD,22.3569,91.7832,Asia/Dhaka
+Sylhet,BD,24.8949,91.8687,Asia/Dhaka
+Rajshahi,BD,24.3745,88.6042,Asia/Dhaka
+Khulna,BD,22.8456,89.5403,Asia/Dhaka
+Kabul,AF,34.5553,69.2075,Asia/Kabul
+London,GB,51.5074,-0.1278,Europe/London
+Birmingham,GB,52.4862,-1.8904,Europe/London
+Manchester,GB,53.4808,-2.2426,Europe/London
+Bradford,GB,53.7960,-1.7594,Europe/London
+Leicester,GB,52.6369,-1.1398,Europe/London
+Glasgow,GB,55.8642,-4.2518,Europe/London
+Dubai,AE,25.2048,55.2708,Asia/Dubai
+Abu Dhabi,AE,24.4539,54.3773,Asia/Dubai
+Sharjah,AE,25.3463,55.4209,Asia/Dubai
+Riyadh,SA,24.7136,46.6753,Asia/Riyadh
+Jeddah,SA,21.4858,39.1925,Asia/Riyadh
+Makkah,SA,21.3891,39.8579,Asia/Riyadh
+Madinah,SA,24.5247,39.5692,Asia/Riyadh
+Dammam,SA,26.4207,50.0888,Asia/Riyadh
+Doha,QA,25.2854,51.5310,Asia/Qatar
+Kuwait City,KW,29.3759,47.9774,Asia/Kuwait
+Muscat,OM,23.5880,58.3829,Asia/Muscat
+Manama,BH,26.2285,50.5860,Asia/Bahrain

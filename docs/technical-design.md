@@ -4,6 +4,13 @@
 > `EventPlanner` + `AlarmCoordinator`, `RingService` + full-screen alarm with
 > I'm going / snooze / dismiss, and the reliability checker with brand guides, fire log and test alarm.
 > The tone picker is Phase 3; Phase 1 rings the phone's default alarm sound.
+>
+> Phase 2 (correct times) is implemented: `PrayerCalculator` (Adhan 1.2.1), bundled city list +
+> framework `LocationManager` fix, FIXED / FOLLOW_CALCULATED rules (Maghrib follows sunset by
+> default once a location is set), `RuleValidator` drift guard with home banner and one-time
+> notification, Review-screen follow toggles and validity warnings, and Room schema v2
+> (`mosque.placeName`, auto-migration tested). The calculation uses the mosque's time zone and
+> assumes the phone is in the same zone.
 
 This document explains **how** each feature in [feature-implementation.md](feature-implementation.md)
 will be built: the architecture, data model, Android APIs, algorithms, and build order.

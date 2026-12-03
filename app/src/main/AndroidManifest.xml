@@ -4,6 +4,10 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="true" />
 
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Only to calculate sunset and prayer windows on the phone; asked once, never sent anywhere. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Exact alarms: USE_EXACT_ALARM is granted automatically to alarm apps on Android 13+;
          SCHEDULE_EXACT_ALARM covers Android 12/12L where the user must allow it. -->
