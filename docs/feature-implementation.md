@@ -1,6 +1,7 @@
 # Jamaat Alarm: Feature Implementation List
 
 The UI prompts for these features are in [google-stitch-prompt.md](google-stitch-prompt.md).
+How each feature is built technically is in [technical-design.md](technical-design.md).
 
 Features grouped by priority. **P0** = needed for alarms to be correct and reliable,
 **P1** = high value, low effort, **P2** = larger features for later.
